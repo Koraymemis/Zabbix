@@ -1,0 +1,233 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: e54e621a06cd423cb9cfde5059a28fea
+      template: 'Dias-SNMP QNAP with API and Web Site Template.'
+      name: 'Dias-SNMP QNAP with API and Web Site Template.'
+      templates:
+        - name: 'Template Net Network Generic Device SNMP'
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 0836fefdbf6f4fd4a0c0da519272458e
+          name: 'API Overall Status'
+          type: DEPENDENT
+          key: api.overall.status
+          delay: '0'
+          history: 90d
+          value_type: TEXT
+          trends: '0'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.body.status
+          master_item:
+            key: bulk.api.data
+          triggers:
+            - uuid: 557b2936abb245808b9e94be9e0e1087
+              expression: 'find(/Dias-SNMP QNAP with API and Web Site Template./api.overall.status,,,"Healthy")=0 and find(/Dias-SNMP QNAP with API and Web Site Template./api.overall.status,,,"ok")=0'
+              name: 'API Overall Status is Not HEALTHY'
+              priority: DISASTER
+              manual_close: 'YES'
+        - uuid: a93c8ead1e444936bb62dd50c8674d93
+          name: 'Bulk Api Data'
+          type: HTTP_AGENT
+          key: bulk.api.data
+          delay: '{$API.CHECK.INTERVAL}'
+          history: 90d
+          value_type: TEXT
+          trends: '0'
+          timeout: 30s
+          url: '{$SITE_URL}'
+          headers:
+            - name: '{$HEADER.NAME}'
+              value: '{$HEADER.VALUE}'
+          output_format: JSON
+          triggers:
+            - uuid: afbefde191cb4d6abc76400152a058f6
+              expression: 'nodata(/Dias-SNMP QNAP with API and Web Site Template./bulk.api.data,{$API.CHECK.THRESHOLD})=1'
+              name: '{$SITE_URL} is not reachable'
+              priority: DISASTER
+              manual_close: 'YES'
+              dependencies:
+                - name: 'Unavailable by ICMP ping'
+                  expression: 'max(/Dias-SNMP QNAP with API and Web Site Template./icmpping,3m)=0'
+              tags:
+                - tag: SLA
+                  value: '{HOST.NAME}'
+        - uuid: 3bcedcaec0cf4d6a954883b3d8bc372d
+          name: 'QNAP-Minio Ping Test'
+          type: SIMPLE
+          key: 'icmpping[172.21.101.10]'
+          status: DISABLED
+      discovery_rules:
+        - uuid: a91e3217a69840eab0eb1b2852b2e935
+          name: 'API Components'
+          type: DEPENDENT
+          key: api.components.discovery
+          delay: '0'
+          lifetime: 30d
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 04593ee0a57347e0b50667e772ea7fa7
+              name: '{#COMPONENT.NAME} component status'
+              type: CALCULATED
+              key: 'api.component.status[{#COMPONENT.NAME}]'
+              history: 15d
+              value_type: TEXT
+              trends: '0'
+              params: '{#COMPONENT.STATUS}'
+              trigger_prototypes:
+                - uuid: d2247c96e43b47f3ae284a83dd924b6c
+                  expression: 'find(/Dias-SNMP QNAP with API and Web Site Template./api.component.status[{#COMPONENT.NAME}],5m,,"Healthy")=0'
+                  name: '{#COMPONENT.NAME} component on {$SITE_URL} is not HEALTHY.'
+                  priority: DISASTER
+                  manual_close: 'YES'
+          master_item:
+            key: bulk.api.data
+          lld_macro_paths:
+            - lld_macro: '{#COMPONENT.NAME}'
+              path: $.name
+            - lld_macro: '{#COMPONENT.STATUS}'
+              path: $.status
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.body.checks
+      httptests:
+        - uuid: fc323783c0834ed2a39d9a22eb8efe42
+          name: Scenario1
+          delay: '{$CHECK.INTERVAL}'
+          attempts: '5'
+          agent: 'Mozilla/5.0 (Windows NT 6.1; WOW64; Trident/7.0; rv:11.0)'
+          steps:
+            - name: '{$SITE_NAME}'
+              url: '{$SITE_URL}'
+              follow_redirects: 'NO'
+              status_codes: '200'
+            - name: '{$SITE_USER}'
+              url: '{$SITE_URL}'
+              follow_redirects: 'NO'
+            - name: '{$SITE_PASS}'
+              url: '{$SITE_URL}'
+              follow_redirects: 'NO'
+      macros:
+        - macro: '{$API.CHECK.INTERVAL}'
+          value: 2m
+        - macro: '{$API.CHECK.THRESHOLD}'
+          value: 6m
+        - macro: '{$API.URL}'
+        - macro: '{$CHECK.INTERVAL}'
+          value: 90s
+        - macro: '{$CHECK.TRESHOLD}'
+          value: '7'
+          description: 'm parametresi otomatik eklenir. Sadece sayi giriniz.'
+        - macro: '{$CPU_TEMPERATURE_ALARM}'
+          value: '60'
+          description: 'Amount in centigrade when an alarm shall be raised'
+        - macro: '{$DISK_LATENCY_ALARM}'
+          value: '30'
+          description: 'Amount in ms when an alarm shall be raised'
+        - macro: '{$HDD_TEMPERATURE_ALARM}'
+          value: '50'
+          description: 'Amount in centigrade when an alarm shall be raised'
+        - macro: '{$HEADER.NAME}'
+        - macro: '{$HEADER.VALUE}'
+        - macro: '{$POOL_SIZE_ALARM}'
+          value: '15'
+          description: 'Amount in % when an alarm shall be raised'
+        - macro: '{$SITE_NAME}'
+          value: 'Site name'
+        - macro: '{$SITE_URL}'
+          value: 'Site URL'
+        - macro: '{$SYS_TEMPERATURE_ALARM}'
+          value: '50'
+      valuemaps:
+        - uuid: 31784fe68ab34dd0ac3547744b243049
+          name: 'Alarm state'
+          mappings:
+            - value: '0'
+              newvalue: Ok
+            - value: '1'
+              newvalue: Alarm
+        - uuid: 5997ffba12864dc787e066147c053fb9
+          name: 'HDD State'
+          mappings:
+            - value: '0'
+              newvalue: Ready-Ok
+            - value: '-4'
+              newvalue: unknown
+            - value: '-5'
+              newvalue: noDisk
+            - value: '-6'
+              newvalue: invalid
+            - value: '-9'
+              newvalue: rwError
+        - uuid: 0ad14335bea4451e9d3a96c7e7b703a3
+          name: 'QNAP Hot Spare'
+          mappings:
+            - value: '0'
+              newvalue: 'No'
+            - value: '1'
+              newvalue: 'Yes'
+        - uuid: ad97cf538bc241cca94eba4087085da8
+          name: 'QNAP LUN Status'
+          mappings:
+            - value: '0'
+              newvalue: Disconnected
+            - value: '1'
+              newvalue: Connected
+        - uuid: e52bf8ff39ef44128861080f10b3dddf
+          name: 'QNAP S.M.A.R.T State'
+          mappings:
+            - value: '-1'
+              newvalue: Error
+            - value: '0'
+              newvalue: Good
+            - value: '1'
+              newvalue: Warning
+            - value: '2'
+              newvalue: Abnormal
+  triggers:
+    - uuid: 4f8d08fa8d76407ebc5a99f9d809772a
+      expression: 'sum(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1],"{$CHECK.TRESHOLD}m")>={$CHECK.TRESHOLD} and last(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1])=1'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: 'last(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1])=0'
+      name: 'Failed step of scenario {HOSTNAME} - Failed for {$CHECK.TRESHOLD}m'
+      priority: DISASTER
+      manual_close: 'YES'
+      dependencies:
+        - name: 'Unavailable by ICMP ping'
+          expression: 'max(/Dias-SNMP QNAP with API and Web Site Template./icmpping,3m)=0'
+      tags:
+        - tag: SLA
+          value: '{HOST.NAME}'
+        - tag: URL
+          value: '{$SITE_URL}'
+    - uuid: 50c9e9a06ff043f08b077f824dffefe6
+      expression: '(min(/Dias-SNMP QNAP with API and Web Site Template./web.test.rspcode[Scenario1,{$SITE_NAME}],"{$CHECK.TRESHOLD}m")<>200 and last(/Dias-SNMP QNAP with API and Web Site Template./web.test.rspcode[Scenario1,{$SITE_NAME}])<>200)or nodata(/Dias-SNMP QNAP with API and Web Site Template./web.test.rspcode[Scenario1,{$SITE_NAME}],"{$CHECK.TRESHOLD}m")=1'
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: 'last(/Dias-SNMP QNAP with API and Web Site Template./web.test.rspcode[Scenario1,{$SITE_NAME}])=200'
+      name: 'Failed step of scenario  {HOSTNAME} - Response code is different from 200 or no data for {$CHECK.TRESHOLD}m'
+      priority: DISASTER
+      manual_close: 'YES'
+      dependencies:
+        - name: 'Failed step of scenario {HOSTNAME} - Failed for {$CHECK.TRESHOLD}m'
+          expression: 'sum(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1],"{$CHECK.TRESHOLD}m")>={$CHECK.TRESHOLD} and last(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1])=1'
+          recovery_expression: 'last(/Dias-SNMP QNAP with API and Web Site Template./web.test.fail[Scenario1])=0'
+      tags:
+        - tag: SLA
+          value: '{HOST.NAME}'
+        - tag: URL
+          value: '{$SITE_URL}'
+    - uuid: 771b61a477224bb59e97a183fd5f38fe
+      expression: 'max(/Dias-SNMP QNAP with API and Web Site Template./icmpping,3m)=0'
+      name: 'Unavailable by ICMP ping'
+      priority: DISASTER
+      description: |
+        Last value: {ITEM.LASTVALUE1}.
+        Last three attempts returned timeout.  Please check device connectivity.
+      manual_close: 'YES'
